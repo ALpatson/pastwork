@@ -8,11 +8,18 @@ import { parseArgs } from "node:util";
 import { claudeCode } from "./adapters/claude-code.js";
 import { indexAll } from "./indexer.js";
 import { rebuildFiles, type FileState } from "./rebuild.js";
+import { runServer } from "./mcp.js";
+import { setup } from "./setup.js";
 import { Store, type UnitSummary } from "./store.js";
+import { VERSION } from "./version.js";
 
 const USAGE = `pastwork: reuse the code from your past coding-agent sessions
 
 Usage:
+  pastwork setup [--dry-run] [--force]
+                                    Index your sessions, add the MCP server to
+                                    Claude Code / Codex, install the skill
+  pastwork mcp                      Run the MCP server (agents start this)
   pastwork index                    Update the index from your session logs
   pastwork search <text> [options]  Find past work
       --repo <name>        only this repo (owner/name, name or path)
@@ -149,15 +156,29 @@ function main(): void {
       force: { type: "boolean", default: false },
       session: { type: "string" },
       check: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      version: { type: "boolean", short: "v", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
   const [command, ...rest] = positionals;
+  if (values.version) {
+    console.log(VERSION);
+    return;
+  }
   if (values.help || !command) {
     console.log(USAGE);
     return;
   }
   switch (command) {
+    case "setup":
+      return setup({ dryRun: values["dry-run"], force: values.force, log: (l) => console.log(l) });
+    case "mcp":
+      runServer().catch((err: unknown) => {
+        console.error(err);
+        process.exit(1);
+      });
+      return;
     case "index":
       return cmdIndex();
     case "search":

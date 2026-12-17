@@ -27,8 +27,10 @@ export interface WorkUnit {
   request: string;
   /** The user's other messages in the unit, in order. */
   followUps: string[];
-  /** The assistant's last message in the unit: usually its summary of what it did. */
+  /** The assistant's last message in the unit. */
   reply: string;
+  /** The assistant's message at the end of each turn, joined: its own account of the work. */
+  summaries: string;
   startedAt: string;
   endedAt: string;
   cwd: string | null;
@@ -150,6 +152,13 @@ export function splitUnits(session: ParsedSession): WorkUnit[] {
     const messages = draft.events.filter((e): e is UserMessage => e.kind === "user_message");
     const request = draft.start?.text ?? messages[0]?.text ?? "";
     const replies = draft.events.filter((e) => e.kind === "assistant_text");
+    // A turn ends where the user speaks next (or the unit ends); the agent's
+    // last text before that is usually its summary of the turn.
+    const turnEnds = draft.events.flatMap((e, i) => {
+      if (e.kind !== "assistant_text") return [];
+      const next = draft.events.slice(i + 1).find((n) => n.kind === "assistant_text" || n.kind === "user_message");
+      return next === undefined || next.kind === "user_message" ? [e.text] : [];
+    });
     const last = replies.at(-1);
     const reply = last?.kind === "assistant_text" ? last.text : "";
     units.push({
@@ -160,6 +169,7 @@ export function splitUnits(session: ParsedSession): WorkUnit[] {
       request: cut(request, 4000),
       followUps: messages.filter((m) => m !== draft.start).map((m) => cut(m.text, 1000)),
       reply: cut(reply, 4000),
+      summaries: cut(turnEnds.join("\n\n"), 8000),
       startedAt: draft.events[0]!.ts,
       endedAt: draft.events.at(-1)!.ts,
       cwd: draft.start?.cwd ?? session.cwd,

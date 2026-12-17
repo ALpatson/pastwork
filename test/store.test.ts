@@ -19,9 +19,9 @@ function unit(p: Partial<StoredUnit> & { id: string; title: string }): StoredUni
     packages: [],
     commands: [],
     commit: null,
+    stack: null,
     files: [],
-    codeWords: [],
-    pathWords: [],
+    summaries: "",
     ...p,
   };
 }
@@ -39,8 +39,7 @@ function seeded(): Store {
         { path: "/w/shop/src/contact.ts", relPath: "src/contact.ts", created: true, complete: true, changes: 1, skipped: null, content: "export function sendContactEmail() {}\n" },
         { path: "/w/shop/.env", relPath: ".env", created: true, complete: true, changes: 1, skipped: "env file", content: null },
       ],
-      codeWords: ["sendContactEmail", "send", "contact", "email", "resend"],
-      pathWords: ["src", "contact", "ts"],
+      summaries: "",
     }),
   ]);
   store.replaceSession("s-blog", "claude-code", "sig2", [
@@ -51,8 +50,7 @@ function seeded(): Store {
       repoRoot: "/w/blog",
       endedAt: "2026-12-10T11:00:00.000Z",
       files: [{ path: "/w/blog/api/hook.ts", relPath: "api/hook.ts", created: true, complete: true, changes: 2, skipped: null, content: "import Stripe from 'stripe'\nexport function handleStripeWebhook() {}\n" }],
-      codeWords: ["handleStripeWebhook", "stripe", "handle", "webhook"],
-      pathWords: ["api", "hook", "ts"],
+      summaries: "",
     }),
   ]);
   return store;

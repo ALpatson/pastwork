@@ -190,19 +190,24 @@ export interface Commit {
 const HOUR = 3600_000;
 
 /**
- * The commit that best holds the unit: among commits made between the unit's
- * start and an hour after its end, on any branch, the one touching the most
- * of the unit's files. `files` are relative to `root`.
+ * The commit that best holds the unit: among commits authored between the
+ * unit's start and an hour after its end, on any branch, the one touching the
+ * most of the unit's files. `files` are relative to `root`.
+ *
+ * Author dates are used because they survive rebases and message rewrites;
+ * committer dates change. git's --since filters on the committer date, which
+ * is never earlier than the author date, so it is safe as a first cut.
  */
 export function findCommit(root: string, files: string[], startedAt: string, endedAt: string): Commit | null {
   if (files.length === 0) return null;
   const since = new Date(Date.parse(startedAt) - 60_000).toISOString();
-  const until = new Date(Date.parse(endedAt) + HOUR).toISOString();
+  const from = Date.parse(startedAt) - 60_000;
+  const to = Date.parse(endedAt) + HOUR;
   let log: string;
   try {
     log = execFileSync(
       "git",
-      ["-C", root, "log", "--all", `--since=${since}`, `--until=${until}`, "--format=%x1e%H%x1f%s", "--name-only"],
+      ["-C", root, "log", "--all", `--since=${since}`, "--format=%x1e%H%x1f%aI%x1f%s", "--name-only"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 },
     );
   } catch {
@@ -210,14 +215,19 @@ export function findCommit(root: string, files: string[], startedAt: string, end
   }
   const wanted = new Set(files);
   const wantedNames = new Set(files.map((f) => basename(f)));
-  let best: (Commit & { hits: number }) | null = null;
+  // Most matching files wins; on a tie the earliest commit, where the work first landed.
+  let best: (Commit & { hits: number; at: number }) | null = null;
   for (const record of log.split("\x1e")) {
     const [head, ...rest] = record.trim().split("\n");
     if (!head) continue;
-    const [hash, subject = ""] = head.split("\x1f");
+    const [hash, authored = "", subject = ""] = head.split("\x1f");
+    const at = Date.parse(authored);
+    if (!(at >= from && at <= to)) continue;
     const changed = rest.map((l) => l.trim()).filter(Boolean);
     const hits = changed.filter((f) => wanted.has(f)).length || (changed.some((f) => wantedNames.has(basename(f))) ? 0.5 : 0);
-    if (hash && hits > 0 && (!best || hits > best.hits)) best = { hash, subject, hits };
+    if (hash && hits > 0 && (!best || hits > best.hits || (hits === best.hits && at < best.at))) {
+      best = { hash, subject, hits, at };
+    }
   }
   return best ? { hash: best.hash, subject: best.subject } : null;
 }

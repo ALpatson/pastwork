@@ -16,7 +16,8 @@ import type { DatabaseSync } from "node:sqlite";
 const require = createRequire(import.meta.url);
 const loadSqlite = () => require("node:sqlite") as typeof import("node:sqlite");
 
-import type { Package } from "./extract.js";
+import { codeNames, splitWords, type Package } from "./extract.js";
+import type { Stack } from "./stack.js";
 
 export function pastworkHome(): string {
   return process.env.PASTWORK_HOME ?? join(homedir(), ".pastwork");
@@ -52,14 +53,14 @@ export interface StoredUnit {
   packages: Package[];
   commands: string[];
   commit: { hash: string; subject: string } | null;
+  /** Dependencies of the unit's project when it was indexed. */
+  stack: Stack | null;
   files: StoredFile[];
-  /** Searchable code names: defined identifiers, imports and their words. */
-  codeWords: string[];
-  /** Searchable words from the file paths. */
-  pathWords: string[];
+  /** The agent's message at the end of each turn of the unit: what it did, in its words. */
+  summaries: string;
 }
 
-export type UnitSummary = Omit<StoredUnit, "files" | "codeWords" | "pathWords" | "followUps" | "reply"> & {
+export type UnitSummary = Omit<StoredUnit, "files" | "summaries" | "followUps" | "reply"> & {
   files: Omit<StoredFile, "content">[];
 };
 
@@ -97,7 +98,9 @@ CREATE TABLE IF NOT EXISTS units (
   packages       TEXT NOT NULL,
   commands       TEXT NOT NULL,
   commit_hash    TEXT,
-  commit_subject TEXT
+  commit_subject TEXT,
+  stack          TEXT,
+  summaries      TEXT
 );
 CREATE INDEX IF NOT EXISTS units_session ON units(session_id);
 CREATE INDEX IF NOT EXISTS units_ended ON units(ended_at);
@@ -116,10 +119,17 @@ CREATE TABLE IF NOT EXISTS blobs (
   hash    TEXT PRIMARY KEY,
   content TEXT NOT NULL
 );
-CREATE VIRTUAL TABLE IF NOT EXISTS units_fts USING fts5(
-  unit_id UNINDEXED, title, request, reply, paths, code
-);
 `;
+
+/**
+ * Full-text index. Every column is derived from the units and blobs tables,
+ * so it can be rebuilt at any time without the original session logs.
+ */
+const FTS = `CREATE VIRTUAL TABLE IF NOT EXISTS units_fts USING fts5(
+  unit_id UNINDEXED, title, request, followups, summaries, paths, code
+)`;
+/** bm25 weights, in column order. Follow-ups are long and mostly chatter. */
+const FTS_WEIGHTS = "0, 4, 3, 0.5, 1.5, 2, 3";
 
 /** Common words that would match almost every unit. */
 const STOP_WORDS = new Set(
@@ -149,6 +159,49 @@ export class Store {
     this.db = new (loadSqlite().DatabaseSync)(path);
     this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF;");
     this.db.exec(SCHEMA);
+    this.db.exec(FTS);
+    this.migrate();
+  }
+
+  /**
+   * Bring an index made by an older version up to date. user_version counts
+   * the migrations applied; version 1 is the milestone 3 schema.
+   */
+  private migrate(): void {
+    const version = Number((this.db.prepare("PRAGMA user_version").get() as Row).user_version);
+    const columns = (this.db.prepare("PRAGMA table_info(units)").all() as Row[]).map((c) => String(c.name));
+    if (version < 2 && !columns.includes("stack")) this.db.exec("ALTER TABLE units ADD COLUMN stack TEXT");
+    if (version < 2) this.db.exec("PRAGMA user_version = 2");
+    if (version < 3) {
+      // v3: summaries column, and a search index with more columns.
+      if (!columns.includes("summaries")) this.db.exec("ALTER TABLE units ADD COLUMN summaries TEXT");
+      this.db.exec("DROP TABLE IF EXISTS units_fts");
+      this.db.exec(FTS);
+      for (const { id } of this.db.prepare("SELECT id FROM units").all() as Row[]) this.writeSearchRow(String(id));
+      this.db.exec("PRAGMA user_version = 3");
+    }
+  }
+
+  /** (Re)build the search row of one unit from what is stored about it. */
+  private writeSearchRow(id: string): void {
+    const u = this.db.prepare("SELECT * FROM units WHERE id = ?").get(id) as Row | undefined;
+    if (!u) return;
+    const files = this.db
+      .prepare("SELECT f.rel_path, b.content FROM unit_files f LEFT JOIN blobs b ON b.hash = f.hash WHERE f.unit_id = ?")
+      .all(id) as Row[];
+    const paths = files.map((f) => String(f.rel_path));
+    const names = codeNames(files.flatMap((f) => (f.content === null ? [] : [String(f.content)])));
+    const packages = (JSON.parse(String(u.packages)) as Package[]).map((p) => p.name);
+    this.db.prepare("DELETE FROM units_fts WHERE unit_id = ?").run(id);
+    this.db.prepare("INSERT INTO units_fts VALUES (?,?,?,?,?,?,?)").run(
+      id,
+      String(u.title),
+      String(u.request),
+      (JSON.parse(String(u.follow_ups)) as string[]).join("\n"),
+      String(u.summaries ?? u.reply),
+      [...paths, ...splitWords(...paths)].join(" "),
+      [...names.defined, ...splitWords(...names.defined), ...names.imported, ...packages].join(" "),
+    );
   }
 
   close(): void {
@@ -172,15 +225,15 @@ export class Store {
       }
       db.prepare("DELETE FROM units WHERE session_id = ?").run(sessionId);
 
-      const insertUnit = db.prepare(`INSERT INTO units VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      const insertUnit = db.prepare(`INSERT INTO units VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
       const insertFile = db.prepare(`INSERT INTO unit_files VALUES (?,?,?,?,?,?,?,?)`);
       const insertBlob = db.prepare(`INSERT OR IGNORE INTO blobs VALUES (?,?)`);
-      const insertFts = db.prepare(`INSERT INTO units_fts VALUES (?,?,?,?,?,?)`);
       for (const u of units) {
         insertUnit.run(
           u.id, sessionId, u.agent, u.index, u.title, u.request, JSON.stringify(u.followUps), u.reply,
           u.startedAt, u.endedAt, u.repo, u.repoRoot, u.branch, JSON.stringify(u.packages),
           JSON.stringify(u.commands), u.commit?.hash ?? null, u.commit?.subject ?? null,
+          u.stack ? JSON.stringify(u.stack) : null, u.summaries,
         );
         for (const f of u.files) {
           let hash: string | null = null;
@@ -190,12 +243,7 @@ export class Store {
           }
           insertFile.run(u.id, f.path, f.relPath, hash, Number(f.created), Number(f.complete), f.changes, f.skipped);
         }
-        const followUps = u.followUps.join("\n");
-        insertFts.run(
-          u.id, u.title, `${u.request}\n${followUps}`, u.reply,
-          [...u.files.map((f) => f.relPath), ...u.pathWords].join(" "),
-          [...u.codeWords, ...u.packages.map((p) => p.name)].join(" "),
-        );
+        this.writeSearchRow(u.id);
       }
       db.prepare(
         `INSERT INTO sessions VALUES (?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET
@@ -250,7 +298,7 @@ export class Store {
     const rows = query
       ? (this.db
           .prepare(
-            `SELECT u.*, bm25(units_fts, 0, 4, 2, 1, 1.5, 2.5) AS score
+            `SELECT u.*, bm25(units_fts, ${FTS_WEIGHTS}) AS score
              FROM units_fts JOIN units u ON u.id = units_fts.unit_id
              WHERE units_fts MATCH ? ${filter}
              ORDER BY score LIMIT ?`,
@@ -278,8 +326,7 @@ export class Store {
       followUps: JSON.parse(String(row.follow_ups)) as string[],
       reply: String(row.reply),
       files: files.map((f) => ({ ...fileOf(f), content: f.content === null ? null : String(f.content) })),
-      codeWords: [],
-      pathWords: [],
+      summaries: String(row.summaries ?? row.reply),
     };
   }
 
@@ -302,6 +349,7 @@ export class Store {
       packages: JSON.parse(String(r.packages)) as Package[],
       commands: JSON.parse(String(r.commands)) as string[],
       commit: r.commit_hash ? { hash: String(r.commit_hash), subject: String(r.commit_subject ?? "") } : null,
+      stack: r.stack ? (JSON.parse(String(r.stack)) as Stack) : null,
       files: files.map(fileOf),
     };
   }

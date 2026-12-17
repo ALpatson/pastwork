@@ -11,16 +11,15 @@ import { basename, dirname, join } from "node:path";
 import { claudeCode } from "./adapters/claude-code.js";
 import type { Adapter, SessionFiles } from "./adapters/types.js";
 import {
-  codeNames,
   findCommit,
   setupSteps,
   packagesFromCommands,
   packagesFromManifest,
-  splitWords,
   uniquePackages,
 } from "./extract.js";
 import { redact } from "./redact.js";
 import { findRepo, relativeTo, type RepoInfo } from "./repo.js";
+import { readStack } from "./stack.js";
 import type { Store, StoredUnit } from "./store.js";
 import { splitUnits, type WorkUnit } from "./units.js";
 
@@ -96,7 +95,17 @@ export function toStoredUnit(unit: WorkUnit, sessionId = unit.sessionId): Stored
     ...manifestPackages,
   ]);
 
-  const names = codeNames(files.flatMap((f) => (f.content === null ? [] : [f.content])));
+  // The project's stack, with the unit's own versions of the manifests
+  // winning over what is on disk now.
+  const manifests = new Map(
+    files.flatMap((f) =>
+      f.content !== null && ["package.json", "requirements.txt", "pyproject.toml", "tsconfig.json"].includes(f.relPath)
+        ? [[f.relPath, f.content] as const]
+        : [],
+    ),
+  );
+  const stack = base ? readStack(base, manifests) : null;
+
   const commit = repo
     ? findCommit(repo.root, files.map((f) => f.relPath), unit.startedAt, unit.endedAt)
     : null;
@@ -118,9 +127,9 @@ export function toStoredUnit(unit: WorkUnit, sessionId = unit.sessionId): Stored
     packages,
     commands: setupSteps(unit.commands).map(redact),
     commit,
+    stack,
     files,
-    codeWords: [...names.defined, ...names.imported, ...splitWords(...names.defined)],
-    pathWords: splitWords(...files.map((f) => f.relPath)),
+    summaries: redact(unit.summaries),
   };
 }
 

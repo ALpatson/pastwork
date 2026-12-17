@@ -116,16 +116,18 @@ Indexing is incremental: track each log file's size and mtime and only read new 
 Returns up to 10 units: id, title, repo, date, agent, file list with line counts, and packages. When the agent passes the current repo as `exclude_repo`, the results show only work from other projects.
 
 **`get_past_work(id, files?)`**
-Returns the full recipe: the original request, final file contents, packages, commands and commit hash. Output is capped at about 40 KB. Past that, it returns the file list and the agent asks again with `files` set to the files it needs.
+Returns the full recipe: the original request, final file contents, packages, setup steps and commit. File content is capped at 40,000 characters per answer. Files that don't fit are listed, and the agent asks again with `files` set to the ones it needs; a file asked for by name always comes back, even past the cap.
 
-**`compare_stack(id)`**
-Lists the frameworks and versions in the unit's source repo next to the current repo's, based on the dependencies in each `package.json`, `pyproject.toml` or `requirements.txt`. That tells the agent what to adapt, such as "source used Next 14 pages router, this repo uses Next 16 app router". This one is cheap to build and is the part none of the other tools have.
+**`compare_stack(id, path?)`**
+Compares the unit's project with the current one (`path`, default the folder the agent runs in). The past project's dependencies come from a snapshot saved when the unit was indexed (`package.json`, `pyproject.toml`, `requirements.txt`), so the comparison still works after that project changes. It reports the packages the past code imports and whether this project has them at the same major version, other shared dependencies on a different major version, and TypeScript or module-system differences. That tells the agent what to adapt, such as "source used Next 14 pages router, this repo uses Next 16 app router". This one is cheap to build and is the part none of the other tools have.
 
 ## CLI
 
 ```
-pastwork setup           index existing logs, register the MCP server with Claude Code
-                         (claude mcp add --scope user), install the skill
+pastwork setup           index existing logs, register the MCP server through the
+                         claude and codex CLIs when installed (otherwise print the
+                         command and a .mcp.json snippet), install the skill
+pastwork mcp             run the MCP server (agents start this)
 pastwork index           update the index (also runs on MCP server start)
 pastwork search <text>   same as find_past_work, printed as a table
 pastwork show <id>       print a unit; --out <dir> writes its files to a folder

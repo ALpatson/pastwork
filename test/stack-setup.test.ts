@@ -80,6 +80,7 @@ describe("setup", () => {
       const dry: string[] = [];
       setup({ dryRun: true, force: false, log: (l) => dry.push(l) }, join(pkg, "dist", "cli.js"));
       expect(dry.join("\n")).toContain("Skill: would write");
+      expect(dry.join("\n")).toContain(`would index your session logs into ${join(claude, "pw")}.`);
       expect(() => readFileSync(join(claude, "skills", "pastwork", "SKILL.md"))).toThrow();
 
       const real: string[] = [];

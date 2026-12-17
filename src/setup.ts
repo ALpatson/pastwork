@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { codexHome } from "./adapters/codex.js";
 import { indexAll } from "./indexer.js";
-import { Store } from "./store.js";
+import { pastworkHome, Store } from "./store.js";
 import { VERSION } from "./version.js";
 
 export interface SetupOptions {
@@ -163,7 +163,7 @@ export function setup(opts: SetupOptions, cliPath = fileURLToPath(import.meta.ur
   if (opts.dryRun) log("Dry run: nothing will be changed.\n");
 
   if (opts.dryRun) {
-    log("Index: would index your session logs into ~/.pastwork.");
+    log(`Index: would index your session logs into ${pastworkHome()}.`);
   } else {
     const store = new Store();
     const r = indexAll(store);

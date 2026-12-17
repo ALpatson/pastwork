@@ -24,13 +24,27 @@ export interface SetupOptions {
   log: (line: string) => void;
 }
 
+const isWindows = (platform: NodeJS.Platform) => platform === "win32";
+
 /** The command an agent should run to start the pastwork MCP server. */
-export function serverCommand(cliPath = fileURLToPath(import.meta.url)): string[] {
+export function serverCommand(cliPath = fileURLToPath(import.meta.url), platform = process.platform): string[] {
   // Run through npx, pnpm dlx or bunx: those caches can be cleared, so register
-  // a pinned npx command instead of a path inside them.
-  if (/[/\\](?:_npx|dlx|\.bun[/\\]install[/\\]cache)[/\\]/.test(cliPath)) return ["npx", "-y", `pastwork@${VERSION}`, "mcp"];
+  // a pinned npx command instead of a path inside them. On Windows npx is a
+  // .cmd script, which agents can only start through cmd.
+  if (/[/\\](?:_npx|dlx|\.bun[/\\]install[/\\]cache)[/\\]/.test(cliPath)) {
+    const npx = ["npx", "-y", `pastwork@${VERSION}`, "mcp"];
+    return isWindows(platform) ? ["cmd", "/c", ...npx] : npx;
+  }
   return [process.execPath, cliPath, "mcp"];
 }
+
+/** One argument quoted for a POSIX shell. */
+const shQuote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
+/** One argument quoted for cmd.exe. */
+export const cmdQuote = (a: string) => (/^[\w@+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '""')}"`);
+/** A command line as the user would type it on this platform. */
+export const commandLine = (argv: string[], platform = process.platform) =>
+  argv.map(isWindows(platform) ? cmdQuote : shQuote).join(" ");
 
 function onPath(bin: string): boolean {
   try {
@@ -43,7 +57,12 @@ function onPath(bin: string): boolean {
 
 function run(bin: string, args: string[]): { ok: boolean; output: string } {
   try {
-    const output = execFileSync(bin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 });
+    const options = { encoding: "utf8" as const, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"], timeout: 30_000 };
+    // On Windows, CLIs installed with npm are .cmd scripts, which Node starts
+    // only through a shell.
+    const output = isWindows(process.platform)
+      ? execFileSync(commandLine([bin, ...args]), { ...options, shell: true })
+      : execFileSync(bin, args, options);
     return { ok: true, output };
   } catch (err) {
     const e = err as { stdout?: string; stderr?: string; message: string };
@@ -51,13 +70,11 @@ function run(bin: string, args: string[]): { ok: boolean; output: string } {
   }
 }
 
-const quote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
-
 function registerWith(agent: "claude" | "codex", cmd: string[], opts: SetupOptions): void {
   const { log } = opts;
   const addArgs =
     agent === "claude" ? ["mcp", "add", "--scope", "user", "pastwork", "--", ...cmd] : ["mcp", "add", "pastwork", "--", ...cmd];
-  const shown = `${agent} ${addArgs.map(quote).join(" ")}`;
+  const shown = commandLine([agent, ...addArgs]);
 
   if (!onPath(agent)) {
     if (agent === "claude") {

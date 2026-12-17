@@ -193,3 +193,12 @@ Unit tests cover: Write then Edit on the same file, two Edits in a row, a reject
 - Is the follow-up word list good enough to split work units, or do we need the agent to label units itself? Test on 20 real sessions first.
 - Should `get_past_work` also return the assistant's explanation of the design, or just the code? Start with code plus the request, and add more if agents struggle to adapt the code.
 - Final name.
+
+## Platforms
+
+Windows, macOS and Linux, tested in GitHub Actions on Node 22 and 24 (`.github/workflows/ci.yml`).
+- Paths are compared with `path.relative` (`src/paths.ts`), never with "/" prefixes. Paths stored relative to a repo use "/", as git does, so commit matching works on Windows.
+- On Windows, `setup` starts `claude` and `codex` through the shell, since npm installs them as `.cmd` scripts, and registers npx-based servers as `cmd /c npx ...`.
+- Rebuilding retries with CRLF line endings when an LF base from git meets a CRLF diff, or the reverse for text replacements.
+- iOS and Android are out of scope: coding agents don't keep session logs on phones.
+

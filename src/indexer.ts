@@ -6,7 +6,7 @@
  * index: that is the point of keeping the file contents.
  */
 import { statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 
 import { claudeCode } from "./adapters/claude-code.js";
 import { codex } from "./adapters/codex.js";
@@ -18,6 +18,7 @@ import {
   packagesFromManifest,
   uniquePackages,
 } from "./extract.js";
+import { commonFolder } from "./paths.js";
 import { redact } from "./redact.js";
 import { findRepo, relativeTo, type RepoInfo } from "./repo.js";
 import { readStack } from "./stack.js";
@@ -61,14 +62,6 @@ function unitRepo(unit: WorkUnit): RepoInfo | null {
   if (best) return best.info;
   // findRepo starts from the folder of the path it gets, so name a file inside cwd.
   return unit.cwd ? findRepo(join(unit.cwd, "_")) : null;
-}
-
-/** Deepest folder holding all the unit's files, for units outside any repo. */
-function commonFolder(paths: string[]): string | null {
-  if (paths.length === 0) return null;
-  let common = dirname(paths[0]!);
-  for (const p of paths) while (common !== "/" && !p.startsWith(`${common}/`)) common = dirname(common);
-  return common;
 }
 
 /**

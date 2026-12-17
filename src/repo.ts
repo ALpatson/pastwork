@@ -8,6 +8,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { toPosix } from "./paths.js";
+
 export interface RepoInfo {
   /** Folder that holds .git (for a worktree, the worktree folder). */
   root: string;
@@ -85,9 +87,9 @@ export function parseRemote(url: string): string | null {
   return path.split("/").slice(-2).join("/");
 }
 
-/** `path` relative to `root` when it is inside it, otherwise unchanged. */
+/** `path` relative to `root`, with "/" separators, when it is inside it; otherwise unchanged. */
 export function relativeTo(root: string | null, path: string): string {
   if (!root) return path;
   const rel = relative(root, path);
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : path;
+  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? toPosix(rel) : path;
 }

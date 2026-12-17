@@ -97,8 +97,21 @@ function nextContent(current: string | null, change: FileChange): string | null 
   if (change.patch) {
     const patched = applyPatch(base, change.patch);
     if (patched !== null) return patched;
+    // git can hand back a file with LF endings that is CRLF on disk (Windows,
+    // core.autocrlf), while the diff was taken from the CRLF file.
+    const crlf = change.patch.some((h) => h.lines.some((l) => l.endsWith("\r")));
+    if (crlf && !base.includes("\r\n")) {
+      const again = applyPatch(base.replace(/\n/g, "\r\n"), change.patch);
+      if (again !== null) return again;
+    }
   }
-  if (change.replace) return applyReplace(base, change.replace);
+  if (change.replace) {
+    const replaced = applyReplace(base, change.replace);
+    if (replaced !== null || !base.includes("\r\n")) return replaced;
+    // The replacement's text has LF endings and the file CRLF.
+    const toCrlf = (t: string) => t.replace(/\r?\n/g, "\r\n");
+    return applyReplace(base, { ...change.replace, oldString: toCrlf(change.replace.oldString), newString: toCrlf(change.replace.newString) });
+  }
   return null;
 }
 

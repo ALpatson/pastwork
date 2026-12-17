@@ -1,5 +1,7 @@
 # pastwork
 
+[![CI](https://github.com/ALpatson/pastwork/actions/workflows/ci.yml/badge.svg)](https://github.com/ALpatson/pastwork/actions/workflows/ci.yml)
+
 **Don't search old chats. Reuse old work.**
 
 You built a contact form with Claude Code or Codex in one project last month. Now you need one in another project, and the agent there has no idea the first one exists. pastwork reads your local agent session logs and keeps the *code* each task produced: the final files, the packages it added, the setup commands and the commit. Any agent can then find that work over MCP and adapt it to the project you're in now.
@@ -25,7 +27,7 @@ The index keeps the file contents, so work stays reusable after Claude Code dele
 
 ## Install
 
-Requires Node.js 22.13 or newer.
+Requires Node.js 22.13 or newer, on Windows, macOS or Linux. Every push is tested on all three.
 
 ```
 npx pastwork setup

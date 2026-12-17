@@ -4,7 +4,9 @@
  * holds it.
  */
 import { execFileSync } from "node:child_process";
-import { basename } from "node:path";
+import { posix } from "node:path";
+
+import { toPosix } from "./paths.js";
 
 export interface Package {
   name: string;
@@ -213,8 +215,9 @@ export function findCommit(root: string, files: string[], startedAt: string, end
   } catch {
     return null;
   }
-  const wanted = new Set(files);
-  const wantedNames = new Set(files.map((f) => basename(f)));
+  // git prints paths with "/" on every platform.
+  const wanted = new Set(files.map(toPosix));
+  const wantedNames = new Set([...wanted].map((f) => posix.basename(f)));
   // Most matching files wins; on a tie the earliest commit, where the work first landed.
   let best: (Commit & { hits: number; at: number }) | null = null;
   for (const record of log.split("\x1e")) {
@@ -224,7 +227,7 @@ export function findCommit(root: string, files: string[], startedAt: string, end
     const at = Date.parse(authored);
     if (!(at >= from && at <= to)) continue;
     const changed = rest.map((l) => l.trim()).filter(Boolean);
-    const hits = changed.filter((f) => wanted.has(f)).length || (changed.some((f) => wantedNames.has(basename(f))) ? 0.5 : 0);
+    const hits = changed.filter((f) => wanted.has(f)).length || (changed.some((f) => wantedNames.has(posix.basename(f))) ? 0.5 : 0);
     if (hash && hits > 0 && (!best || hits > best.hits || (hits === best.hits && at < best.at))) {
       best = { hash, subject, hits, at };
     }

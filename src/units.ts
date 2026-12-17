@@ -142,7 +142,9 @@ const userMessages = (d: Draft) => d.events.filter((e) => e.kind === "user_messa
 
 export function splitUnits(session: ParsedSession): WorkUnit[] {
   const ignored = agentDirs();
-  const isAgentFile = (p: string) => ignored.some((d) => p.startsWith(d));
+  // Windows paths are not case-sensitive.
+  const fold = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const isAgentFile = (p: string) => ignored.some((d) => fold(p).startsWith(fold(d)));
 
   const drafts: Draft[] = [];
   let current: Draft | null = null;

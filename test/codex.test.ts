@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import * as zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 
@@ -18,6 +18,10 @@ import { indexAll } from "../src/indexer.js";
 import { rebuildFiles } from "../src/rebuild.js";
 import { Store } from "../src/store.js";
 import { splitUnits } from "../src/units.js";
+
+// Absolute on every platform (on Windows, on the current drive).
+const BLOG = resolve("/home/dev/blog");
+const CALC = resolve("/home/dev/calc");
 
 const TID = "019a1b2c-3d4e-7f00-8a9b-0c1d2e3f4a5b";
 let n = 0;
@@ -176,7 +180,7 @@ describe("codex adapter: paginated rollouts", () => {
   it("reads UserMessage, AgentMessage and FileChange items, including renames", () => {
     n = 0;
     const path = writeRollout([
-      meta("/home/dev/blog", null),
+      meta(BLOG, null),
       ev({ type: "item_completed", turn_id: "t1", item: { type: "UserMessage", id: "m1", content: [{ type: "text", text: "write a slug helper" }] } }),
       ev({
         type: "item_completed",
@@ -189,22 +193,22 @@ describe("codex adapter: paginated rollouts", () => {
           id: "f2",
           status: "completed",
           changes: {
-            "/home/dev/blog/src/slug.ts": {
+            [join(BLOG, "src", "slug.ts")]: {
               type: "update",
               unified_diff: "@@ -1 +1 @@\n-export const slug = (s: string) => s;\n+export const slug = (s: string) => s.toLowerCase();\n",
-              move_path: "/home/dev/blog/src/lib/slug.ts",
+              move_path: join(BLOG, "src", "lib", "slug.ts"),
             },
           },
         },
       }),
-      ev({ type: "item_completed", item: { type: "FileChange", id: "f3", status: "declined", changes: { "/home/dev/blog/x.ts": { type: "add", content: "no\n" } } } }),
+      ev({ type: "item_completed", item: { type: "FileChange", id: "f3", status: "declined", changes: { [join(BLOG, "x.ts")]: { type: "add", content: "no\n" } } } }),
       ev({ type: "item_completed", item: { type: "AgentMessage", id: "a1", content: [{ type: "Text", text: "Added slug() in src/lib/slug.ts." }] } }),
     ]);
     const s = parseCodexSession({ main: path, subagents: [] });
     const files = rebuildFiles(s.events);
     expect(files).toHaveLength(1);
     expect(files[0]).toMatchObject({
-      path: "/home/dev/blog/src/lib/slug.ts",
+      path: join(BLOG, "src", "lib", "slug.ts"),
       complete: true,
       created: true,
       content: "export const slug = (s: string) => s.toLowerCase();\n",
@@ -238,7 +242,7 @@ describe("codex adapter: apply_patch calls without patch events", () => {
       "",
     ].join("\n");
     const path = writeRollout([
-      meta("/home/dev/calc", null),
+      meta(CALC, null),
       ev({ type: "user_message", message: "add an add() function" }),
       ln("response_item", { type: "custom_tool_call", name: "apply_patch", call_id: "a", input: patch }),
       ln("response_item", { type: "custom_tool_call_output", call_id: "a", output: "Success. Updated the following files:\nA src/math.ts" }),
@@ -250,7 +254,7 @@ describe("codex adapter: apply_patch calls without patch events", () => {
     const s = parseCodexSession({ main: path, subagents: [] });
     expect(s.events.some((e) => e.kind === "command")).toBe(false);
     const files = rebuildFiles(s.events);
-    expect(files.map((f) => f.path)).toEqual(["/home/dev/calc/src/math.ts"]);
+    expect(files.map((f) => f.path)).toEqual([join(CALC, "src", "math.ts")]);
     expect(files[0]).toMatchObject({
       complete: true,
       content: "export function add(a: number, b: number) {\n  return Number(a) + Number(b);\n}\n",

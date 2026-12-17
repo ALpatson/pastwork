@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { ADAPTERS, indexAll } from "./indexer.js";
+import { isInside } from "./paths.js";
 import { rebuildFiles, type FileState } from "./rebuild.js";
 import { runServer } from "./mcp.js";
 import { setup } from "./setup.js";
@@ -93,7 +94,7 @@ function cmdShow(id: string, out: string | undefined, force: boolean): void {
     for (const f of unit.files) {
       if (f.content === null) continue;
       const dest = isAbsolute(f.relPath) ? join(target, basename(f.relPath)) : join(target, f.relPath);
-      if (!dest.startsWith(`${target}/`)) continue; // never write outside the folder
+      if (!isInside(target, dest)) continue; // never write outside the folder
       if (existsSync(dest) && !force) {
         console.error(`${dest} exists; pass --force to overwrite.`);
         process.exitCode = 1;

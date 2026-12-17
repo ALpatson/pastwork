@@ -91,11 +91,13 @@ describe("setup", () => {
       expect(out).toContain("claude mcp add --scope user pastwork --");
       expect(out).toContain('"cleanupPeriodDays": 3650');
     } finally {
-      process.env.CLAUDE_CONFIG_DIR = before;
-      process.env.PASTWORK_HOME = home;
-      if (codexBefore === undefined) delete process.env.CODEX_HOME;
-      else process.env.CODEX_HOME = codexBefore;
-      process.env.PATH = PATH;
+      // Assigning undefined would set the string "undefined".
+      const restore = (name: string, value: string | undefined) =>
+        value === undefined ? delete process.env[name] : (process.env[name] = value);
+      restore("CLAUDE_CONFIG_DIR", before);
+      restore("PASTWORK_HOME", home);
+      restore("CODEX_HOME", codexBefore);
+      restore("PATH", PATH);
     }
   });
 });

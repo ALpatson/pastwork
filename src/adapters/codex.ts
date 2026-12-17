@@ -307,7 +307,7 @@ function fileAtCommit(path: string, commit: string): string | null {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       maxBuffer: 16 * 1024 * 1024,
-      timeout: 5000,
+      timeout: 15_000, // git starts slowly on some Windows machines
     });
   } catch {
     return null;

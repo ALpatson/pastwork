@@ -107,6 +107,12 @@ export function rebuildFiles(events: SessionEvent[]): FileState[] {
   const files = new Map<string, FileState>();
   for (const e of events) {
     if (e.kind !== "file_change") continue;
+    // A rename carries the old file's state over to the new path.
+    const moved = e.movedFrom !== undefined && e.movedFrom !== e.path ? files.get(e.movedFrom) : undefined;
+    if (moved) {
+      files.delete(e.movedFrom!);
+      files.set(e.path, { ...moved, path: e.path });
+    }
     const prev = files.get(e.path);
     const content = nextContent(prev ? prev.content : null, e);
     if (!prev) {

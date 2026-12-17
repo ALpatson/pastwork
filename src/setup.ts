@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { codexHome } from "./adapters/codex.js";
 import { indexAll } from "./indexer.js";
 import { Store } from "./store.js";
 import { VERSION } from "./version.js";
@@ -83,14 +84,24 @@ function registerWith(agent: "claude" | "codex", cmd: string[], opts: SetupOptio
   log(r.ok ? `${agent}: registered the pastwork MCP server.` : `${agent}: could not register pastwork:\n${r.output.trim()}`);
 }
 
+/** Skill folders of the agents on this machine: Claude Code's always, Codex's when Codex is installed. */
+function skillTargets(): string[] {
+  const claude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  const targets = [join(claude, "skills", "pastwork", "SKILL.md")];
+  if (existsSync(codexHome())) targets.push(join(codexHome(), "skills", "pastwork", "SKILL.md"));
+  return targets;
+}
+
 function installSkill(opts: SetupOptions, cliPath: string): void {
   const source = join(dirname(cliPath), "..", "skill", "SKILL.md");
-  const base = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
-  const target = join(base, "skills", "pastwork", "SKILL.md");
   if (!existsSync(source)) {
     opts.log(`Skill: ${source} is missing from this install; skipped.`);
     return;
   }
+  for (const target of skillTargets()) installSkillAt(opts, source, target);
+}
+
+function installSkillAt(opts: SetupOptions, source: string, target: string): void {
   const text = readFileSync(source, "utf8");
   if (existsSync(target)) {
     if (readFileSync(target, "utf8") === text) {

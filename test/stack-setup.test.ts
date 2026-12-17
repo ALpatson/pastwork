@@ -68,6 +68,10 @@ describe("setup", () => {
     writeFileSync(join(pkg, "skill", "SKILL.md"), "---\nname: pastwork\n---\nbody\n");
     const before = process.env.CLAUDE_CONFIG_DIR;
     const home = process.env.PASTWORK_HOME;
+    const codexBefore = process.env.CODEX_HOME;
+    const codexHome = join(claude, "codex");
+    mkdirSync(codexHome); // Codex is installed
+    process.env.CODEX_HOME = codexHome;
     process.env.CLAUDE_CONFIG_DIR = claude;
     process.env.PASTWORK_HOME = join(claude, "pw");
     const PATH = process.env.PATH;
@@ -82,12 +86,15 @@ describe("setup", () => {
       setup({ dryRun: false, force: false, log: (l) => real.push(l) }, join(pkg, "dist", "cli.js"));
       const out = real.join("\n");
       expect(readFileSync(join(claude, "skills", "pastwork", "SKILL.md"), "utf8")).toContain("name: pastwork");
+      expect(readFileSync(join(codexHome, "skills", "pastwork", "SKILL.md"), "utf8")).toContain("name: pastwork");
       expect(out).toContain("Claude Code CLI (`claude`) not found on PATH");
       expect(out).toContain("claude mcp add --scope user pastwork --");
       expect(out).toContain('"cleanupPeriodDays": 3650');
     } finally {
       process.env.CLAUDE_CONFIG_DIR = before;
       process.env.PASTWORK_HOME = home;
+      if (codexBefore === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = codexBefore;
       process.env.PATH = PATH;
     }
   });

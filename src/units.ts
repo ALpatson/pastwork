@@ -131,6 +131,15 @@ export function mergeRefinements(drafts: Draft[]): Draft[] {
   return out;
 }
 
+/**
+ * Talk before any file change is planning for the work that follows ("let's
+ * plan auth", "use sessions, not JWT"), up to this many user messages. A
+ * longer chat that changed nothing is something else, and the next request
+ * starts its own unit instead of joining it.
+ */
+const PLANNING_MESSAGES = 3;
+const userMessages = (d: Draft) => d.events.filter((e) => e.kind === "user_message").length;
+
 export function splitUnits(session: ParsedSession): WorkUnit[] {
   const ignored = agentDirs();
   const isAgentFile = (p: string) => ignored.some((d) => p.startsWith(d));
@@ -142,7 +151,9 @@ export function splitUnits(session: ParsedSession): WorkUnit[] {
     const startsNew =
       e.kind === "user_message" &&
       (e.source === "typed" || e.source === "queued") &&
-      (current === null || current.start === null || (current.changed && !isFollowUp(e.text)));
+      (current === null ||
+        current.start === null ||
+        (!isFollowUp(e.text) && (current.changed || userMessages(current) >= PLANNING_MESSAGES)));
     if (startsNew) {
       current = { start: e as UserMessage, events: [], changed: false };
       drafts.push(current);

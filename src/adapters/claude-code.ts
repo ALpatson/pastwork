@@ -217,7 +217,7 @@ export function parseClaudeSession(files: SessionFiles): ParsedSession {
 
       // Text typed by the user. isMeta lines are injected by Claude Code, and
       // a subagent's "user" text is the prompt its parent wrote, not the user.
-      if (texts.length && line.isMeta !== true && !sidechain) {
+      if (texts.length && line.isMeta !== true && line.isCompactSummary !== true && !sidechain) {
         const text = cleanUserText(texts.join("\n"));
         if (text && !NOT_A_REQUEST.test(text)) {
           events.push({ kind: "user_message", ...base, source: "typed", text, ...place });
@@ -272,4 +272,5 @@ export const claudeCode: Adapter = {
   agent: "claude-code",
   discover: () => discoverClaudeSessions(),
   parse: parseClaudeSession,
+  sessionIdOf: (files) => basename(files.main, ".jsonl"),
 };

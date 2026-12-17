@@ -81,6 +81,22 @@ describe("splitUnits", () => {
     expect(units[0]!.title).toBe("let's plan auth");
   });
 
+  it("starts a new unit after a long chat that changed nothing", () => {
+    const units = splitUnits(
+      session([
+        say("how do I log in to npm?"),
+        reply("Run npm login"),
+        say("what do I do next?"),
+        say("it says login failed"),
+        say("start milestone 6"),
+        write("/w/app/codex.ts", "x"),
+      ]),
+    );
+    expect(units).toHaveLength(1);
+    expect(units[0]!.request).toBe("start milestone 6");
+    expect(units[0]!.followUps).toEqual([]);
+  });
+
   it("never starts a unit at an answer or a rejection reason", () => {
     const units = splitUnits(
       session([

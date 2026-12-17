@@ -2,7 +2,7 @@
 
 **Don't search old chats. Reuse old work.**
 
-You built a contact form with Claude Code in one project last month. Now you need one in another project, and the agent there has no idea the first one exists. pastwork reads your local agent session logs and keeps the *code* each task produced: the final files, the packages it added, the setup commands and the commit. Any agent can then find that work over MCP and adapt it to the project you're in now.
+You built a contact form with Claude Code or Codex in one project last month. Now you need one in another project, and the agent there has no idea the first one exists. pastwork reads your local agent session logs and keeps the *code* each task produced: the final files, the packages it added, the setup commands and the commit. Any agent can then find that work over MCP and adapt it to the project you're in now.
 
 ```
 $ pastwork search "contact form email" --not-repo blog
@@ -16,7 +16,7 @@ Everything stays on your machine. pastwork makes no network calls and sends no t
 
 ## How it works
 
-1. **Reads your session logs.** Claude Code stores every session in `~/.claude/projects/`. The logs hold the full content of each file the agent wrote and the exact diff of each edit, so pastwork rebuilds every file as it stood when the task ended.
+1. **Reads your session logs.** Claude Code stores every session in `~/.claude/projects/` and Codex in `~/.codex/sessions/`. The logs hold the full content of each file the agent created and the exact diff of each edit, so pastwork rebuilds every file as it stood when the task ended. Codex logs only the diff of an edit, not the file before it, so for a file the session didn't create pastwork reads the original from git at the commit the session started on.
 2. **Splits sessions into work units.** A unit is one request and everything that came out of it. Follow-ups like "yes, and validate the email" stay in the same unit. So does a request that only changes files the unit already touched, such as "messages should be at least 10 characters".
 3. **Indexes them** in a local SQLite file (`~/.pastwork/index.db`). Search covers your requests, the agent's summaries, file paths, and the function, class and package names in the code. A search for "stripe webhook" finds `handleStripeWebhook()` even if the chat called it "the payment callback".
 4. **Serves them over MCP** to Claude Code, Codex or any other MCP client.
@@ -31,7 +31,7 @@ Requires Node.js 22.13 or newer.
 npx pastwork setup
 ```
 
-`setup` indexes your existing sessions, registers the MCP server with Claude Code and Codex through their own CLIs (`claude mcp add`, `codex mcp add`), and installs a skill that tells the agent when to use pastwork. Run `npx pastwork setup --dry-run` first to see what it will do. If the `claude` command isn't on your PATH, `setup` prints the command to run instead.
+`setup` indexes your existing sessions, registers the MCP server with Claude Code and Codex through their own CLIs (`claude mcp add`, `codex mcp add`), and installs a skill that tells the agent when to use pastwork (in `~/.claude/skills/`, and in `~/.codex/skills/` when Codex is installed). Run `npx pastwork setup --dry-run` first to see what it will do. If the `claude` command isn't on your PATH, `setup` prints the command to run instead.
 
 Then restart your agent.
 
@@ -118,7 +118,8 @@ Claude Code deletes session logs after 30 days. pastwork keeps what it has alrea
 
 ## Limits
 
-- **Claude Code only, for now.** The MCP server works in any agent, but only Claude Code sessions are indexed. A Codex adapter is next.
+- **Claude Code and Codex sessions only.** The MCP server works in any agent, but only these two agents' logs are indexed. Cursor is not supported yet.
+- **Codex edits to files with uncommitted changes can come out partial.** pastwork rebuilds a Codex edit from the file at the session's starting commit. If the file had uncommitted changes at the time, the diff doesn't apply and the file is marked partial. The Codex adapter has been tested on synthetic logs and on sample logs from other projects, not yet on a large real history.
 - **Only file tools are seen.** Files an agent changed with shell commands (`sed`, `cat > file`) aren't tracked.
 - **Splitting sessions is a heuristic.** pastwork guesses where one task ends and the next begins. It has only been tried on a handful of sessions so far, and a long session that hops between topics can end up split or merged in the wrong place. Reports of bad splits are very welcome.
 

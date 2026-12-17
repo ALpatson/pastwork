@@ -5,8 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { claudeCode } from "./adapters/claude-code.js";
-import { indexAll } from "./indexer.js";
+import { ADAPTERS, indexAll } from "./indexer.js";
 import { rebuildFiles, type FileState } from "./rebuild.js";
 import { runServer } from "./mcp.js";
 import { setup } from "./setup.js";
@@ -128,10 +127,10 @@ function diskStatus(f: FileState): string {
 
 function cmdRebuild(sessionPrefix: string | undefined, check: boolean): void {
   let found = 0;
-  for (const files of claudeCode.discover()) {
-    const id = basename(files.main, ".jsonl");
+  for (const adapter of ADAPTERS) for (const files of adapter.discover()) {
+    const id = adapter.sessionIdOf(files);
     if (sessionPrefix && !id.startsWith(sessionPrefix)) continue;
-    const session = claudeCode.parse(files);
+    const session = adapter.parse(files);
     const rebuilt = rebuildFiles(session.events);
     if (rebuilt.length === 0) continue;
     found++;

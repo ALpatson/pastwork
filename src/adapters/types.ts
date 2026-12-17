@@ -64,6 +64,8 @@ export interface FileChange extends EventBase {
   replace: { oldString: string; newString: string; replaceAll: boolean } | null;
   /** The user changed the proposed edit by hand before accepting it. */
   userModified: boolean;
+  /** The file was renamed from this path by the change. */
+  movedFrom?: string;
 }
 
 /** A shell command the agent ran. */
@@ -94,6 +96,8 @@ export interface Adapter {
   /** Every session the agent has stored on this machine, as groups of log files. */
   discover(): SessionFiles[];
   parse(files: SessionFiles): ParsedSession;
+  /** The session's id, known without parsing (from the file name). */
+  sessionIdOf(files: SessionFiles): string;
 }
 
 export interface SessionFiles {

@@ -89,6 +89,7 @@ function writeSession(): { root: string; main: string } {
       attachment: { type: "queued_command", prompt: [{ type: "text", text: "also add a captcha" }], humanTurn: true },
     },
     line("user", "Caveat: injected", { isMeta: true }),
+    line("user", "This session is being continued from a previous conversation that ran out of context.", { isCompactSummary: true }),
     line("user", "[Request interrupted by user]"),
   ];
   // A resumed session copies an earlier line with the same uuid.

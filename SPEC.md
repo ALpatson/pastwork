@@ -171,7 +171,13 @@ test/fixtures/                small hand-made .jsonl sessions
 3. **Units and index.** Grouping, extras, SQLite and `pastwork search`.
 4. **MCP and skill.** The three tools, `setup`, and a first end-to-end run.
 5. **Publish v0.1** to npm with a README and a short demo video.
-6. **Codex adapter.**
+6. **Codex adapter** (v0.2). Done. Notes:
+   - Rollouts live in `$CODEX_HOME/sessions/YYYY/MM/DD/` and `archived_sessions/`, plain `.jsonl` or `.jsonl.zst`. The session id comes from the file name (the thread id), not the file's base name, so unit ids don't all start with "rollout-".
+   - File changes come from `patch_apply_end` events (legacy rollouts) or `item_completed` FileChange items (paginated rollouts): full content for added files, a unified diff for updates, renames through `move_path`. Rollouts with neither fall back to the `apply_patch` call's own patch text, each chunk applied as a text replacement.
+   - An edit's base is read with `git show <session commit>:<file>` the first time the session touches a file it didn't create. The patch applier checks context lines, so a wrong base gives a partial file, not a wrong one.
+   - User text comes from `user_message` events or UserMessage items. Early rollouts with neither fall back to user `message` response items. Injected context (`<environment_context>`, AGENTS.md instructions) is dropped.
+   - Subagent rollouts skip the parent history they start with (by ordinal, or by UUIDv7 turn ids in older files), as clens does.
+   - `setup` installs the skill in `$CODEX_HOME/skills/pastwork/` when Codex is installed.
 
 ## How we know v1 works
 

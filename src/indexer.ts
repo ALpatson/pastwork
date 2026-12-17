@@ -9,6 +9,7 @@ import { statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { claudeCode } from "./adapters/claude-code.js";
+import { codex } from "./adapters/codex.js";
 import type { Adapter, SessionFiles } from "./adapters/types.js";
 import {
   findCommit,
@@ -23,7 +24,7 @@ import { readStack } from "./stack.js";
 import type { Store, StoredUnit } from "./store.js";
 import { splitUnits, type WorkUnit } from "./units.js";
 
-export const ADAPTERS: Adapter[] = [claudeCode];
+export const ADAPTERS: Adapter[] = [claudeCode, codex];
 
 export interface IndexReport {
   sessions: number;
@@ -138,7 +139,7 @@ export function indexAll(store: Store, adapters: Adapter[] = ADAPTERS): IndexRep
   for (const adapter of adapters) {
     for (const files of adapter.discover()) {
       report.sessions++;
-      const id = basename(files.main, ".jsonl");
+      const id = adapter.sessionIdOf(files);
       const signature = signatureOf(files);
       if (store.signature(id) === signature) continue;
       try {

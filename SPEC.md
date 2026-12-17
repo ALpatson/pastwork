@@ -87,6 +87,7 @@ Skip lockfiles, binaries, `.env*` files, anything over 200 KB, and paths listed 
 A session often covers several separate tasks, so one session does not equal one work unit. v1 rule:
 
 - A new work unit starts at a user message that begins new work. In practice that means the first message of a session, plus any message after at least one file change that does not read as a follow-up ("yes", "do it", "fix that", "now also..."). v1 uses a simple word-list check for this; it gets refined once real sessions are tested.
+- A request that only changes files the previous unit already changed is folded into that unit as a follow-up. Refinements like "messages should be at least 10 characters" don't start with a follow-up word, but a new feature almost always touches new files.
 - A work unit with no file changes is dropped.
 
 Each unit gets a title, taken from the first line of its starting request and cut to 80 characters. A request of one or two words ("done", "go on") makes a useless title, so then the first sentence of the agent's closing message is used instead.

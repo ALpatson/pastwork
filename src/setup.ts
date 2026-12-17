@@ -25,8 +25,9 @@ export interface SetupOptions {
 
 /** The command an agent should run to start the pastwork MCP server. */
 export function serverCommand(cliPath = fileURLToPath(import.meta.url)): string[] {
-  // Run through npx: the npx cache path can change, so pin the version instead.
-  if (cliPath.includes(`${"/"}_npx${"/"}`)) return ["npx", "-y", `pastwork@${VERSION}`, "mcp"];
+  // Run through npx, pnpm dlx or bunx: those caches can be cleared, so register
+  // a pinned npx command instead of a path inside them.
+  if (/[/\\](?:_npx|dlx|\.bun[/\\]install[/\\]cache)[/\\]/.test(cliPath)) return ["npx", "-y", `pastwork@${VERSION}`, "mcp"];
   return [process.execPath, cliPath, "mcp"];
 }
 

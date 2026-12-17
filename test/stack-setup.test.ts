@@ -56,6 +56,8 @@ describe("setup", () => {
     expect(serverCommand("/home/me/.npm/_npx/abc/node_modules/pastwork/dist/cli.js")).toEqual([
       "npx", "-y", expect.stringMatching(/^pastwork@\d/), "mcp",
     ]);
+    expect(serverCommand("/home/me/.cache/pnpm/dlx/xyz/node_modules/pastwork/dist/cli.js")[0]).toBe("npx");
+    expect(serverCommand("/home/me/.bun/install/cache/pastwork@0.1.0/dist/cli.js")[0]).toBe("npx");
   });
 
   it("installs the skill and warns about log retention, changing nothing on a dry run", () => {

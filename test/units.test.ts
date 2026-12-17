@@ -56,6 +56,23 @@ describe("splitUnits", () => {
     expect(units[0]!.reply).toBe("Added the form.");
   });
 
+  it("folds a refinement that only touches the previous unit's files into it", () => {
+    const units = splitUnits(
+      session([
+        say("add a contact form"),
+        write("/w/app/form.ts", "min 1\n"),
+        say("messages should be at least 10 characters"),
+        edit("/w/app/form.ts", "1", "10"),
+        say("Build a CSV import screen"),
+        write("/w/app/csv.ts", "csv\n"),
+        edit("/w/app/form.ts", "10", "12"), // touches an old file too, but also a new one
+      ]),
+    );
+    expect(units.map((u) => u.title)).toEqual(["add a contact form", "Build a CSV import screen"]);
+    expect(units[0]!.followUps).toEqual(["messages should be at least 10 characters"]);
+    expect(units[0]!.files[0]!.content).toBe("min 10\n");
+  });
+
   it("keeps talk before any file change in the same unit", () => {
     const units = splitUnits(
       session([say("let's plan auth"), reply("Here is a plan"), say("Use sessions, not JWT"), write("/w/app/auth.ts", "x")]),
@@ -86,9 +103,15 @@ describe("splitUnits", () => {
 
   it("rebuilds a later edit on a file an earlier unit wrote", () => {
     const units = splitUnits(
-      session([say("add a logger"), write("/w/app/log.ts", "level=1\n"), say("Make a settings page"), edit("/w/app/log.ts", "1", "2")]),
+      session([
+        say("add a logger"),
+        write("/w/app/log.ts", "level=1\n"),
+        say("Make a settings page"),
+        edit("/w/app/log.ts", "1", "2"),
+        write("/w/app/settings.ts", "s"),
+      ]),
     );
-    expect(units[1]!.files[0]).toMatchObject({ content: "level=2\n", complete: true, created: false });
+    expect(units[1]!.files.find((f) => f.path === "/w/app/log.ts")).toMatchObject({ content: "level=2\n", complete: true, created: false });
   });
 
   it("leaves out the agent's own files", () => {

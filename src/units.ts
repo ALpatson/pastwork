@@ -95,10 +95,40 @@ export function unitTitle(request: string, reply: string): string {
   return titleOf(firstSentence.replace(/[.:]$/, ""));
 }
 
-interface Draft {
+export interface Draft {
   start: UserMessage | null;
   events: SessionEvent[];
   changed: boolean;
+}
+
+const changedPaths = (d: Draft) => new Set(d.events.flatMap((e) => (e.kind === "file_change" ? [e.path] : [])));
+
+/**
+ * A request that only changes files the previous unit already changed is
+ * almost always a refinement of that work ("messages should be at least 10
+ * characters"), not new work: a new feature usually touches new files. Fold
+ * it, and any talk before it, into that unit; its request becomes a follow-up.
+ */
+export function mergeRefinements(drafts: Draft[]): Draft[] {
+  const out: Draft[] = [];
+  let last: Draft | null = null;
+  let talk: Draft[] = []; // drafts with no file changes since `last`
+  for (const d of drafts) {
+    if (!d.changed) {
+      talk.push(d);
+      continue;
+    }
+    const lastPaths = last ? changedPaths(last) : null;
+    if (last && lastPaths && [...changedPaths(d)].every((p) => lastPaths.has(p))) {
+      for (const t of [...talk, d]) last.events.push(...t.events);
+    } else {
+      out.push(...talk, d);
+      last = d;
+    }
+    talk = [];
+  }
+  out.push(...talk);
+  return out;
 }
 
 export function splitUnits(session: ParsedSession): WorkUnit[] {
@@ -128,7 +158,7 @@ export function splitUnits(session: ParsedSession): WorkUnit[] {
   // unit can build on a file an earlier unit wrote.
   const units: WorkUnit[] = [];
   const history: SessionEvent[] = [];
-  for (const draft of drafts) {
+  for (const draft of mergeRefinements(drafts)) {
     const earlier = draft.changed ? new Map(rebuildFiles(history).map((f) => [f.path, f.content])) : null;
     history.push(...draft.events);
     if (!draft.changed || !earlier) continue;

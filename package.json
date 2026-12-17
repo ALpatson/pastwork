@@ -1,9 +1,27 @@
 {
   "name": "pastwork",
-  "version": "0.0.1",
-  "description": "Reuse the code from your past coding-agent sessions in any project",
-  "type": "module",
+  "version": "0.1.0",
+  "description": "Reuse the code from your past coding-agent sessions in any project, over MCP",
+  "keywords": [
+    "mcp",
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "coding-agent",
+    "code-reuse",
+    "model-context-protocol"
+  ],
+  "homepage": "https://github.com/ALpatson/pastwork#readme",
+  "bugs": {
+    "url": "https://github.com/ALpatson/pastwork/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ALpatson/pastwork.git"
+  },
+  "author": "ALpatson",
   "license": "MIT",
+  "type": "module",
   "packageManager": "pnpm@10.18.0",
   "engines": {
     "node": ">=22.13"
@@ -18,7 +36,12 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "tsc --noEmit && vitest run && tsup"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -30,9 +53,5 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^4.6.7"
   }
 }

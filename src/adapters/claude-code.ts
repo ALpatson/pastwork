@@ -36,6 +36,26 @@ const INJECTED_TAGS =
   /<(system-reminder|ide_[a-z_]+|local-command-[a-z]+|command-[a-z]+|user-prompt-submit-hook)>[\s\S]*?<\/\1>/g;
 /** User lines that are notices, not requests. */
 const NOT_A_REQUEST = /^\[Request interrupted by user/;
+/** What Claude Code puts before the reason a user gives for rejecting a tool call. */
+const REJECTION_REASON = "The user provided the following reason for the rejection:";
+
+/** The user's own words in a tool result: answers to questions, or a rejection reason. */
+function userWordsInResult(result: unknown): { source: "answer" | "rejection"; text: string } | null {
+  if (isObj(result) && isObj(result.answers)) {
+    const lines = Object.entries(result.answers)
+      .filter(([, a]) => typeof a === "string" && a.trim())
+      .map(([q, a]) => `${q}: ${a as string}`);
+    return lines.length ? { source: "answer", text: lines.join("\n") } : null;
+  }
+  if (typeof result === "string") {
+    const at = result.indexOf(REJECTION_REASON);
+    if (at >= 0) {
+      const text = result.slice(at + REJECTION_REASON.length).trim();
+      return text ? { source: "rejection", text } : null;
+    }
+  }
+  return null;
+}
 
 export function claudeProjectsDir(): string {
   const base = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
@@ -123,7 +143,7 @@ export function parseClaudeSession(files: SessionFiles): ParsedSession {
   for (const file of [files.main, ...files.subagents]) {
     for (const line of readLines(file)) {
       const type = line.type;
-      if (type !== "user" && type !== "assistant") continue;
+      if (type !== "user" && type !== "assistant" && type !== "attachment") continue;
       const uuid = str(line.uuid);
       const ts = str(line.timestamp);
       if (!uuid || !ts) continue;
@@ -134,6 +154,19 @@ export function parseClaudeSession(files: SessionFiles): ParsedSession {
 
       const sidechain = line.isSidechain === true;
       const base = { uuid, ts, sidechain };
+      const place = { cwd: str(line.cwd), gitBranch: normalizeBranch(str(line.gitBranch)) };
+
+      if (type === "attachment") {
+        // A message the user sent while the agent was working.
+        const a = isObj(line.attachment) ? line.attachment : {};
+        if (a.type !== "queued_command" || a.humanTurn !== true || sidechain) continue;
+        const parts = Array.isArray(a.prompt) ? a.prompt : [];
+        const text = cleanUserText(
+          parts.map((p) => (isObj(p) && typeof p.text === "string" ? p.text : "")).join("\n"),
+        );
+        if (text) events.push({ kind: "user_message", ...base, source: "queued", text, ...place });
+        continue;
+      }
       const message = isObj(line.message) ? line.message : {};
       const content = message.content;
 
@@ -169,6 +202,9 @@ export function parseClaudeSession(files: SessionFiles): ParsedSession {
           pending.delete(block.tool_use_id);
           const failed = block.is_error === true;
 
+          const words = sidechain ? null : userWordsInResult(line.toolUseResult);
+          if (words) events.push({ kind: "user_message", ...base, ...words, ...place });
+
           if (SHELL_TOOLS.has(tool.name)) {
             const command = str(tool.input.command);
             if (command) events.push({ kind: "command", ...base, command, ok: !failed });
@@ -184,13 +220,7 @@ export function parseClaudeSession(files: SessionFiles): ParsedSession {
       if (texts.length && line.isMeta !== true && !sidechain) {
         const text = cleanUserText(texts.join("\n"));
         if (text && !NOT_A_REQUEST.test(text)) {
-          events.push({
-            kind: "user_message",
-            ...base,
-            text,
-            cwd: str(line.cwd),
-            gitBranch: normalizeBranch(str(line.gitBranch)),
-          });
+          events.push({ kind: "user_message", ...base, source: "typed", text, ...place });
         }
       }
     }

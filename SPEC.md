@@ -67,7 +67,8 @@ The adapter reads each session file and outputs a flat list of events: user mess
 
 - Deduplicate lines by `uuid`, because resumed sessions copy earlier lines.
 - Fold subagent (sidechain) edits into the parent session.
-- Skip edits whose tool result is an error or that the user rejected. Exactly how a rejection appears in the log is still to be confirmed (see open questions).
+- Skip edits whose tool result has `is_error: true`. A rejected edit looks the same, so it is skipped too.
+- Besides typed messages, read the user's answers to the agent's questions (`toolUseResult.answers`), their reasons for rejecting a tool call, and messages sent while the agent was working (`queued_command` attachments).
 - Record `userModified: true` on a change, since the user changed the file by hand during that step.
 
 ### 2. Rebuild files
@@ -88,12 +89,12 @@ A session often covers several separate tasks, so one session does not equal one
 - A new work unit starts at a user message that begins new work. In practice that means the first message of a session, plus any message after at least one file change that does not read as a follow-up ("yes", "do it", "fix that", "now also..."). v1 uses a simple word-list check for this; it gets refined once real sessions are tested.
 - A work unit with no file changes is dropped.
 
-Each unit gets a title, taken from the first line of its starting request and cut to 80 characters.
+Each unit gets a title, taken from the first line of its starting request and cut to 80 characters. A request of one or two words ("done", "go on") makes a useless title, so then the first sentence of the agent's closing message is used instead.
 
 ### 4. Extract extras
 
 - **Packages:** diff `package.json` (and `requirements.txt` / `pyproject.toml`) between their first and final state within the unit. Also parse `npm|pnpm|yarn|bun add/install` and `pip|uv add/install` from Bash calls.
-- **Commands:** Bash calls that ran without error, minus read-only ones (`ls`, `cat`, `grep`, `git status`...).
+- **Setup steps:** from Bash calls that ran without error, keep only the steps someone reusing the work would repeat: installs, scaffolding (`create`, `npx ...`), migrations, `git init`, `docker compose`. Each is kept as its single command, without the script around it. Agents run many one-off commands to look around or test, and those are not worth repeating.
 - **Commit:** if the repo still exists, find commits on the session's branch made between the unit's start and one hour after its end that touch the unit's files. Store the hash. A missing repo is fine; the unit stands on its own.
 - **Repo key:** `owner/name` from the git remote when there is one, otherwise the repo root path (the clancey approach).
 
@@ -180,7 +181,6 @@ Unit tests cover: Write then Edit on the same file, two Edits in a row, a reject
 
 ## Open questions
 
-- How does a rejected edit appear in the log? Make one on purpose and inspect it.
 - Is the follow-up word list good enough to split work units, or do we need the agent to label units itself? Test on 20 real sessions first.
 - Should `get_past_work` also return the assistant's explanation of the design, or just the code? Start with code plus the request, and add more if agents struggle to adapt the code.
 - Final name.

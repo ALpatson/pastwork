@@ -1,22 +1,117 @@
 #!/usr/bin/env node
-/**
- * pastwork CLI. For now only `rebuild`, a development command that shows what
- * the adapter and the rebuilder recover from real session logs. The commands
- * in SPEC.md (setup, index, search, show) come in the next milestones.
- */
-import { existsSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
+import "./quiet.js";
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { claudeCode } from "./adapters/claude-code.js";
+import { indexAll } from "./indexer.js";
 import { rebuildFiles, type FileState } from "./rebuild.js";
+import { Store, type UnitSummary } from "./store.js";
 
-const USAGE = `Usage: pastwork rebuild [--session <id>] [--check]
+const USAGE = `pastwork: reuse the code from your past coding-agent sessions
 
-  rebuild    Rebuild the final state of every file your Claude Code
-             sessions changed, and list them.
-  --session  Only the session whose id starts with this.
-  --check    Compare each rebuilt file with the file on disk now.`;
+Usage:
+  pastwork index                    Update the index from your session logs
+  pastwork search <text> [options]  Find past work
+      --repo <name>        only this repo (owner/name, name or path)
+      --not-repo <name>    leave this repo out
+      --since <date>       only work finished on or after this date
+      --limit <n>          number of results (default 10)
+  pastwork show <id> [--out <dir>] [--force]
+                                    Print a unit, or write its files to <dir>
+  pastwork rebuild [--session <id>] [--check]
+                                    Developer check: rebuild files straight
+                                    from the logs, compare with disk
+
+The index lives in ~/.pastwork (set PASTWORK_HOME to move it).`;
+
+function day(ts: string): string {
+  return ts.slice(0, 10);
+}
+
+function printSummary(u: UnitSummary): void {
+  const where = [u.repo ?? u.repoRoot ?? "?", u.branch ? `(${u.branch})` : ""].filter(Boolean).join(" ");
+  console.log(`${u.id}  ${u.title}`);
+  console.log(`    ${where}  ${day(u.endedAt)}  ${u.agent}`);
+  const names = u.files.map((f) => f.relPath);
+  const shown = names.slice(0, 5).join(", ") + (names.length > 5 ? `, +${names.length - 5} more` : "");
+  console.log(`    ${names.length} file${names.length === 1 ? "" : "s"}: ${shown}`);
+  if (u.packages.length) console.log(`    packages: ${u.packages.map((p) => p.name).join(", ")}`);
+}
+
+function cmdIndex(): void {
+  const store = new Store();
+  const started = Date.now();
+  const r = indexAll(store);
+  const c = store.counts();
+  console.log(
+    `Checked ${r.sessions} session${r.sessions === 1 ? "" : "s"}, re-read ${r.updated} (${r.units} work units) in ${Date.now() - started} ms.`,
+  );
+  console.log(`Index: ${c.units} work units, ${c.files} files, from ${c.sessions} sessions.`);
+  for (const e of r.errors) console.error(`  could not read ${e.file}: ${e.message}`);
+  store.close();
+}
+
+function cmdSearch(text: string, opts: { repo?: string; notRepo?: string; since?: string; limit?: string }): void {
+  const store = new Store();
+  indexAll(store);
+  const results = store.search(text, {
+    repo: opts.repo,
+    excludeRepo: opts.notRepo,
+    since: opts.since,
+    limit: opts.limit ? Number(opts.limit) : undefined,
+  });
+  if (results.length === 0) console.log("Nothing found.");
+  results.forEach((u, i) => {
+    if (i) console.log("");
+    printSummary(u);
+  });
+  store.close();
+}
+
+function cmdShow(id: string, out: string | undefined, force: boolean): void {
+  const store = new Store();
+  const unit = store.getUnit(id);
+  store.close();
+  if (!unit) {
+    console.error(`No work unit "${id}". Run "pastwork search" to find ids.`);
+    process.exitCode = 1;
+    return;
+  }
+
+  if (out) {
+    const target = resolve(out);
+    let written = 0;
+    for (const f of unit.files) {
+      if (f.content === null) continue;
+      const dest = isAbsolute(f.relPath) ? join(target, basename(f.relPath)) : join(target, f.relPath);
+      if (!dest.startsWith(`${target}/`)) continue; // never write outside the folder
+      if (existsSync(dest) && !force) {
+        console.error(`${dest} exists; pass --force to overwrite.`);
+        process.exitCode = 1;
+        return;
+      }
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, f.content);
+      written++;
+    }
+    console.log(`Wrote ${written} file${written === 1 ? "" : "s"} to ${target}`);
+    return;
+  }
+
+  printSummary(unit);
+  console.log(`\nRequest:\n${unit.request}`);
+  if (unit.followUps.length) console.log(`\nFollow-ups:\n${unit.followUps.map((m) => `- ${m}`).join("\n")}`);
+  if (unit.commit) console.log(`\nCommit: ${unit.commit.hash.slice(0, 10)} ${unit.commit.subject}`);
+  if (unit.commands.length) console.log(`\nCommands:\n${unit.commands.map((c) => `  $ ${c}`).join("\n")}`);
+  for (const f of unit.files) {
+    const note = f.skipped ? `not kept: ${f.skipped}` : f.content === null ? "could not rebuild" : f.complete ? "" : "partial";
+    console.log(`\n──── ${f.relPath}${note ? `  [${note}]` : ""}`);
+    if (f.content !== null) console.log(f.content.replace(/\n$/, ""));
+  }
+}
 
 function diskStatus(f: FileState): string {
   if (f.content === null) return "can't rebuild";
@@ -24,7 +119,7 @@ function diskStatus(f: FileState): string {
   return readFileSync(f.path, "utf8") === f.content ? "matches disk" : "changed since";
 }
 
-function rebuild(sessionPrefix: string | undefined, check: boolean): void {
+function cmdRebuild(sessionPrefix: string | undefined, check: boolean): void {
   let found = 0;
   for (const files of claudeCode.discover()) {
     const id = basename(files.main, ".jsonl");
@@ -33,17 +128,10 @@ function rebuild(sessionPrefix: string | undefined, check: boolean): void {
     const rebuilt = rebuildFiles(session.events);
     if (rebuilt.length === 0) continue;
     found++;
-    const requests = session.events.filter((e) => e.kind === "user_message").length;
-    console.log(`\nsession ${session.sessionId}`);
-    console.log(`  ${session.cwd ?? "?"}  branch: ${session.gitBranch ?? "-"}  ${session.startedAt ?? ""}`);
-    console.log(`  ${requests} messages from you, ${rebuilt.length} files changed`);
+    console.log(`\nsession ${session.sessionId}  ${session.cwd ?? "?"}`);
     for (const f of rebuilt) {
-      const size = f.content === null ? "?" : `${f.content.length} chars`;
-      const flags = [f.created ? "new" : "edited", `${f.changes}x`, f.userModified ? "hand-edited" : ""]
-        .filter(Boolean)
-        .join(", ");
       const status = check ? `  [${diskStatus(f)}]` : f.complete ? "" : "  [incomplete]";
-      console.log(`    ${f.path}  (${size}; ${flags})${status}`);
+      console.log(`  ${f.path}  (${f.content?.length ?? "?"} chars, ${f.changes}x)${status}`);
     }
   }
   if (found === 0) console.log("No sessions with file changes found.");
@@ -53,18 +141,35 @@ function main(): void {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      repo: { type: "string" },
+      "not-repo": { type: "string" },
+      since: { type: "string" },
+      limit: { type: "string" },
+      out: { type: "string" },
+      force: { type: "boolean", default: false },
       session: { type: "string" },
       check: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
-  const [command] = positionals;
-  if (values.help || command !== "rebuild") {
+  const [command, ...rest] = positionals;
+  if (values.help || !command) {
     console.log(USAGE);
-    process.exitCode = command && command !== "rebuild" ? 1 : 0;
     return;
   }
-  rebuild(values.session, values.check);
+  switch (command) {
+    case "index":
+      return cmdIndex();
+    case "search":
+      return cmdSearch(rest.join(" "), { ...values, notRepo: values["not-repo"] });
+    case "show":
+      if (!rest[0]) break;
+      return cmdShow(rest[0], values.out, values.force);
+    case "rebuild":
+      return cmdRebuild(values.session, values.check);
+  }
+  console.log(USAGE);
+  process.exitCode = 1;
 }
 
 main();

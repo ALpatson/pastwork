@@ -71,6 +71,23 @@ function writeSession(): { root: string; main: string } {
     toolResult("t3", "Error: The user doesn't want to proceed with this tool use.", true),
     toolUse("t4", "Bash", { command: "pnpm add resend" }),
     toolResult("t4", { stdout: "done", stderr: "" }),
+    toolUse("t5", "AskUserQuestion", { questions: [] }),
+    toolResult("t5", { questions: [], answers: { "Which email provider?": "Resend" } }),
+    toolUse("t6", "Edit", { file_path: "/home/dev/shop/form.ts", old_string: "2", new_string: "3" }),
+    toolResult(
+      "t6",
+      "Error: The user doesn't want to proceed with this tool use. The user provided the following reason for the rejection:  keep it at 2",
+      true,
+    ),
+    // Sent while the agent was working.
+    {
+      type: "attachment",
+      uuid: "queued-1",
+      timestamp: at(),
+      sessionId: SID,
+      isSidechain: false,
+      attachment: { type: "queued_command", prompt: [{ type: "text", text: "also add a captcha" }], humanTurn: true },
+    },
     line("user", "Caveat: injected", { isMeta: true }),
     line("user", "[Request interrupted by user]"),
   ];
@@ -107,9 +124,14 @@ describe("Claude Code adapter", () => {
     });
   });
 
-  it("keeps only what the user typed, cleaned, once", () => {
+  it("keeps every message the user wrote, cleaned, once", () => {
     const msgs = session.events.filter((e) => e.kind === "user_message");
-    expect(msgs.map((m) => m.kind === "user_message" && m.text)).toEqual(["add a contact form"]);
+    expect(msgs.map((m) => m.kind === "user_message" && [m.source, m.text])).toEqual([
+      ["typed", "add a contact form"],
+      ["answer", "Which email provider?: Resend"],
+      ["rejection", "keep it at 2"],
+      ["queued", "also add a captcha"],
+    ]);
   });
 
   it("skips rejected edits and keeps subagent edits", () => {

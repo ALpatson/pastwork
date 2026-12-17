@@ -26,9 +26,16 @@ interface EventBase {
   sidechain: boolean;
 }
 
-/** Something the user typed. Tool results and injected context are not included. */
+/**
+ * Something the user wrote. Injected context is not included.
+ * - typed: a normal message
+ * - queued: a message sent while the agent was still working
+ * - answer: answers to a question the agent asked (as "question: answer" lines)
+ * - rejection: the reason the user gave when turning down a tool call
+ */
 export interface UserMessage extends EventBase {
   kind: "user_message";
+  source: "typed" | "queued" | "answer" | "rejection";
   text: string;
   cwd: string | null;
   gitBranch: string | null;

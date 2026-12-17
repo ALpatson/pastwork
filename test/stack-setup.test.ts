@@ -53,11 +53,11 @@ describe("readStack", () => {
 describe("setup", () => {
   it("runs the MCP server with node and the CLI path, or npx when run from the npx cache", () => {
     expect(serverCommand("/home/me/pastwork/dist/cli.js")).toEqual([process.execPath, "/home/me/pastwork/dist/cli.js", "mcp"]);
-    expect(serverCommand("/home/me/.npm/_npx/abc/node_modules/pastwork/dist/cli.js")).toEqual([
+    expect(serverCommand("/home/me/.npm/_npx/abc/node_modules/pastwork/dist/cli.js", "linux")).toEqual([
       "npx", "-y", expect.stringMatching(/^pastwork@\d/), "mcp",
     ]);
-    expect(serverCommand("/home/me/.cache/pnpm/dlx/xyz/node_modules/pastwork/dist/cli.js")[0]).toBe("npx");
-    expect(serverCommand("/home/me/.bun/install/cache/pastwork@0.1.0/dist/cli.js")[0]).toBe("npx");
+    expect(serverCommand("/home/me/.cache/pnpm/dlx/xyz/node_modules/pastwork/dist/cli.js", "linux")[0]).toBe("npx");
+    expect(serverCommand("/home/me/.bun/install/cache/pastwork@0.1.0/dist/cli.js", "linux")[0]).toBe("npx");
   });
 
   it("installs the skill and warns about log retention, changing nothing on a dry run", () => {

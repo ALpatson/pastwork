@@ -1,3 +1,6 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import type { FileChange, ParsedSession, SessionEvent, UserMessage } from "../src/adapters/types.js";
@@ -131,8 +134,8 @@ describe("splitUnits", () => {
   });
 
   it("leaves out the agent's own files", () => {
-    const home = process.env.HOME;
-    const units = splitUnits(session([say("plan it"), write(`${home}/.claude/plans/p.md`, "plan"), write("/w/app/a.ts", "a")]));
+    const plan = join(homedir(), ".claude", "plans", "p.md");
+    const units = splitUnits(session([say("plan it"), write(plan, "plan"), write("/w/app/a.ts", "a")]));
     expect(units[0]!.files.map((f) => f.path)).toEqual(["/w/app/a.ts"]);
   });
 });

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "pastwork",
+  "description": "pastwork: reuse the code from your past coding-agent sessions.",
+  "owner": {
+    "name": "ALpatson"
+  },
+  "plugins": [
+    {
+      "name": "pastwork",
+      "description": "Reuse the code from your past Claude Code and Codex sessions in any project.",
+      "source": "./plugin",
+      "category": "development",
+      "homepage": "https://github.com/ALpatson/pastwork#readme"
+    }
+  ]
+}

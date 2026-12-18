@@ -29,11 +29,27 @@ The index keeps the file contents, so work stays reusable after Claude Code dele
 
 Requires Node.js 22.13 or newer, on Windows, macOS or Linux. Every push is tested on all three.
 
+### Claude Code: install the plugin
+
+In Claude Code, run:
+
+```
+/plugin install pastwork --marketplace ALpatson/pastwork
+```
+
+On a Claude Code older than 2.1.275, run `/plugin marketplace add ALpatson/pastwork` first, then `/plugin install pastwork@pastwork`.
+
+The plugin brings the MCP server and the skill, and updates with `/plugin update pastwork`. The index builds itself the first time the agent searches, which can take a minute if you have months of sessions. To build it ahead of time, run `npx pastwork index`.
+
+### Codex, or Claude Code without plugins
+
 ```
 npx pastwork setup
 ```
 
 `setup` indexes your existing sessions, registers the MCP server with Claude Code and Codex through their own CLIs (`claude mcp add`, `codex mcp add`), and installs a skill that tells the agent when to use pastwork (in `~/.claude/skills/`, and in `~/.codex/skills/` when Codex is installed). Run `npx pastwork setup --dry-run` first to see what it will do. If the `claude` command isn't on your PATH, `setup` prints the command to run instead.
+
+Use the plugin or `setup` for Claude Code, not both: each registers its own copy of the server and the skill.
 
 Then restart your agent.
 

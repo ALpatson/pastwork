@@ -1,0 +1,12 @@
+{
+  "name": "pastwork",
+  "version": "0.3.0",
+  "description": "Reuse the code from your past Claude Code and Codex sessions in any project. Indexes your local session logs and lets the agent find, read and adapt work you already did. Everything stays on your machine.",
+  "author": {
+    "name": "ALpatson"
+  },
+  "homepage": "https://github.com/ALpatson/pastwork#readme",
+  "repository": "https://github.com/ALpatson/pastwork",
+  "license": "MIT",
+  "keywords": ["code-reuse", "mcp", "session-history", "codex"]
+}

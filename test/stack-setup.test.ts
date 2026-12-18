@@ -63,9 +63,9 @@ describe("setup", () => {
   it("installs the skill and warns about log retention, changing nothing on a dry run", () => {
     const claude = mkdtempSync(join(tmpdir(), "setup-claude-"));
     const pkg = mkdtempSync(join(tmpdir(), "setup-pkg-"));
-    mkdirSync(join(pkg, "skill"));
+    mkdirSync(join(pkg, "plugin", "skills", "pastwork"), { recursive: true });
     mkdirSync(join(pkg, "dist"));
-    writeFileSync(join(pkg, "skill", "SKILL.md"), "---\nname: pastwork\n---\nbody\n");
+    writeFileSync(join(pkg, "plugin", "skills", "pastwork", "SKILL.md"), "---\nname: pastwork\n---\nbody\n");
     const before = process.env.CLAUDE_CONFIG_DIR;
     const home = process.env.PASTWORK_HOME;
     const codexBefore = process.env.CODEX_HOME;

@@ -110,7 +110,7 @@ function skillTargets(): string[] {
 }
 
 function installSkill(opts: SetupOptions, cliPath: string): void {
-  const source = join(dirname(cliPath), "..", "skill", "SKILL.md");
+  const source = join(dirname(cliPath), "..", "plugin", "skills", "pastwork", "SKILL.md");
   if (!existsSync(source)) {
     opts.log(`Skill: ${source} is missing from this install; skipped.`);
     return;

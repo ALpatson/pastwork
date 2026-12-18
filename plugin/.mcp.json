@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pastwork": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/pastwork.mjs", "mcp"]
+    }
+  }
+}

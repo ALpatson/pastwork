@@ -34,6 +34,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import * as zlib from "node:zlib";
 
+import { bufferLines } from "./lines.js";
 import type { Adapter, FileChange, Hunk, ParsedSession, SessionEvent, SessionFiles } from "./types.js";
 
 type Json = Record<string, unknown>;
@@ -67,17 +68,17 @@ interface Line {
   ordinal: number | null;
 }
 
-function readText(path: string): string {
+function readRaw(path: string): Buffer {
   const raw = readFileSync(path);
-  if (!path.endsWith(".zst")) return raw.toString("utf8");
+  if (!path.endsWith(".zst")) return raw;
   const unzstd = (zlib as unknown as { zstdDecompressSync?: (b: Buffer) => Buffer }).zstdDecompressSync;
   if (!unzstd) throw new Error("reading compressed Codex logs needs Node 22.15 or later");
-  return unzstd(raw).toString("utf8");
+  return unzstd(raw);
 }
 
 function readLines(path: string): Line[] {
   const out: Line[] = [];
-  for (const text of readText(path).split("\n")) {
+  for (const text of bufferLines(readRaw(path))) {
     if (!text.trim()) continue;
     try {
       const obj: unknown = JSON.parse(text);

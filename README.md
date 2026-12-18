@@ -107,7 +107,8 @@ Set `PASTWORK_HOME` to keep the index somewhere other than `~/.pastwork`.
 ## Privacy
 
 - pastwork only reads files on your machine and writes only to `~/.pastwork` (and, during `setup`, the skill file and your agents' MCP settings).
-- `.env` files and lockfiles are never stored. Strings that look like secrets (API keys, tokens, private keys, JWTs, and quoted values assigned to names like `apiKey` or `password`) are replaced with `[redacted]` before anything is stored.
+- `.env` files and lockfiles are never stored. Strings that look like secrets are replaced with `[redacted]` before anything is stored: known key formats (AWS, Stripe, Paystack, OpenAI, Anthropic, GitHub, GitLab, Slack, Google, Resend, Hugging Face, npm, Supabase, JWTs, private keys), values assigned to names like `apiKey`, `DB_PASSWORD` or `STRIPE_SECRET` (quoted in code, unquoted in `.env` lines and shell commands), passwords in connection URLs, and `Bearer` tokens. In your messages and the agent's replies, any long random-looking string is removed as well, so a key pasted into a chat is caught even when its format is unknown.
+- Redaction is pattern matching, not a guarantee. Upgrading pastwork re-applies the current rules to everything already in the index.
 - Session logs also contain things pastwork never reads, such as system prompts and account details. It reads only your messages, the agent's replies, and file and shell tool calls.
 
 ## Keep your logs longer

@@ -37,7 +37,7 @@ describe("index upgrade", () => {
     const store = new Store(path);
     // "webhook" is only in the code, which the old index never searched by word parts.
     expect(store.search("stripe webhook").map((u) => u.id)).toEqual(["old-1"]);
-    expect(Number((store.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(3);
+    expect(Number((store.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(4);
     store.close();
   });
 });

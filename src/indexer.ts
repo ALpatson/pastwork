@@ -19,7 +19,7 @@ import {
   uniquePackages,
 } from "./extract.js";
 import { commonFolder } from "./paths.js";
-import { redact } from "./redact.js";
+import { redact, redactProse } from "./redact.js";
 import { findRepo, relativeTo, type RepoInfo } from "./repo.js";
 import { readStack } from "./stack.js";
 import type { Store, StoredUnit } from "./store.js";
@@ -109,10 +109,10 @@ export function toStoredUnit(unit: WorkUnit, sessionId = unit.sessionId): Stored
     sessionId,
     agent: unit.agent,
     index: unit.index,
-    title: redact(unit.title),
-    request: redact(unit.request),
-    followUps: unit.followUps.map(redact),
-    reply: redact(unit.reply),
+    title: redactProse(unit.title),
+    request: redactProse(unit.request),
+    followUps: unit.followUps.map(redactProse),
+    reply: redactProse(unit.reply),
     startedAt: unit.startedAt,
     endedAt: unit.endedAt,
     repo: repo?.key ?? null,
@@ -123,7 +123,7 @@ export function toStoredUnit(unit: WorkUnit, sessionId = unit.sessionId): Stored
     commit,
     stack,
     files,
-    summaries: redact(unit.summaries),
+    summaries: redactProse(unit.summaries),
   };
 }
 

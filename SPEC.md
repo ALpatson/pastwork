@@ -139,7 +139,7 @@ pastwork show <id>       print a unit; --out <dir> writes its files to a folder
 ## Privacy
 
 - Everything stays on the machine. No network calls, no telemetry.
-- `.env*` files are never stored. Strings that look like secrets are replaced with `[redacted]` before storage, using the same kind of patterns as secret scanners (AWS keys, `sk-...`, `ghp_...`, private key blocks).
+- `.env*` files are never stored. Strings that look like secrets are replaced with `[redacted]` before storage, using the same kind of patterns as secret scanners (AWS keys, `sk-...`, `ghp_...`, private key blocks), plus assigned values, URL passwords and bearer tokens. Chat text also loses long random-looking strings (see `src/redact.ts`). Index version 4 re-applies the rules to units already stored.
 - `pastwork forget <id|repo>` deletes units.
 
 ## Stack

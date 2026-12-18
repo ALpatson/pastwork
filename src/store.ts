@@ -17,6 +17,7 @@ const require = createRequire(import.meta.url);
 const loadSqlite = () => require("node:sqlite") as typeof import("node:sqlite");
 
 import { codeNames, splitWords, type Package } from "./extract.js";
+import { redact, redactProse } from "./redact.js";
 import type { Stack } from "./stack.js";
 
 export function pastworkHome(): string {
@@ -179,6 +180,44 @@ export class Store {
       this.db.exec(FTS);
       for (const { id } of this.db.prepare("SELECT id FROM units").all() as Row[]) this.writeSearchRow(String(id));
       this.db.exec("PRAGMA user_version = 3");
+    }
+    if (version < 4) this.reRedact();
+  }
+
+  /**
+   * v4: secret patterns were widened. Units whose logs are gone can't be
+   * re-indexed, so apply the current rules to everything already stored.
+   * A changed blob moves to the hash of its new content.
+   */
+  private reRedact(): void {
+    const db = this.db;
+    db.exec("BEGIN");
+    try {
+      const prose = (v: unknown) => (v === null ? null : redactProse(String(v)));
+      const list = (v: unknown, f: (s: string) => string) => JSON.stringify((JSON.parse(String(v)) as string[]).map(f));
+      const update = db.prepare(
+        "UPDATE units SET title = ?, request = ?, follow_ups = ?, reply = ?, commands = ?, summaries = ? WHERE id = ?",
+      );
+      for (const u of db.prepare("SELECT * FROM units").all() as Row[]) {
+        update.run(
+          prose(u.title), prose(u.request), list(u.follow_ups, redactProse), prose(u.reply),
+          list(u.commands, redact), prose(u.summaries), String(u.id),
+        );
+      }
+      for (const { hash, content } of db.prepare("SELECT hash, content FROM blobs").all() as Row[]) {
+        const clean = redact(String(content));
+        if (clean === content) continue;
+        const next = sha256(clean);
+        db.prepare("INSERT OR IGNORE INTO blobs VALUES (?,?)").run(next, clean);
+        db.prepare("UPDATE unit_files SET hash = ? WHERE hash = ?").run(next, String(hash));
+        db.prepare("DELETE FROM blobs WHERE hash = ?").run(String(hash));
+      }
+      for (const { id } of db.prepare("SELECT id FROM units").all() as Row[]) this.writeSearchRow(String(id));
+      db.exec("PRAGMA user_version = 4");
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
     }
   }
 

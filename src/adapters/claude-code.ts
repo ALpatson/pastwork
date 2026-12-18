@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
+import { bufferLines } from "./lines.js";
 import type {
   Adapter,
   FileChange,
@@ -73,7 +74,7 @@ export function cleanUserText(text: string): string {
 
 function readLines(path: string): Json[] {
   const out: Json[] = [];
-  for (const line of readFileSync(path, "utf8").split("\n")) {
+  for (const line of bufferLines(readFileSync(path))) {
     if (!line.trim()) continue;
     try {
       const obj: unknown = JSON.parse(line);
